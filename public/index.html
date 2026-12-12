@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#10131b">
+    <meta name="description" content="A zero-build AI chat studio with Groq, Gemini, and offline demo mode.">
+    <title>AI Chat Studio</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" id="settings-panel">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">✳</div>
+          <div>
+            <p class="eyebrow">MODULE 03</p>
+            <h1>AI Chat Studio</h1>
+          </div>
+        </div>
+
+        <section class="control-section">
+          <div class="section-heading"><span>01</span><h2>Model</h2></div>
+          <label for="provider">Provider</label>
+          <select id="provider">
+            <option value="groq">Groq API</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="mock">Offline Demo</option>
+          </select>
+          <label for="model">Model</label>
+          <select id="model"></select>
+          <label for="api-key">API key <span class="subtle">optional</span></label>
+          <input id="api-key" type="password" autocomplete="off" placeholder="Use a deployment key or paste yours">
+          <p class="hint">Your key stays in this browser tab and is sent only with your chat request.</p>
+        </section>
+
+        <section class="control-section">
+          <div class="section-heading"><span>02</span><h2>Instructions</h2></div>
+          <label for="preset">Quick preset</label>
+          <select id="preset">
+            <option value="general">General Assistant</option>
+            <option value="python">Python &amp; Systems Tutor</option>
+            <option value="json">Strict JSON Analyst</option>
+            <option value="custom">Custom</option>
+          </select>
+          <label for="system-instruction">Custom instructions</label>
+          <textarea id="system-instruction" rows="5" maxlength="12000" spellcheck="true"></textarea>
+          <p class="hint">Updates apply to the next reply. Earlier messages stay in your history.</p>
+        </section>
+
+        <section class="control-section">
+          <div class="section-heading"><span>03</span><h2>Parameters</h2></div>
+          <div class="range-label">
+            <label for="temperature">Temperature</label>
+            <output id="temperature-value" for="temperature">0.4</output>
+          </div>
+          <input id="temperature" type="range" min="0" max="1.2" step="0.1" value="0.4">
+          <div class="range-label">
+            <label for="max-tokens">Max output tokens</label>
+            <output id="max-tokens-value" for="max-tokens">512</output>
+          </div>
+          <input id="max-tokens" type="range" min="128" max="2048" step="128" value="512">
+          <div class="range-label">
+            <label for="history-window">History window</label>
+            <output id="history-window-value" for="history-window">8 turns</output>
+          </div>
+          <input id="history-window" type="range" min="2" max="20" step="1" value="8">
+          <label class="toggle-row" for="structured-mode">
+            <span><strong>Structured JSON</strong><small>Validated response card</small></span>
+            <input id="structured-mode" type="checkbox">
+            <span class="switch" aria-hidden="true"></span>
+          </label>
+        </section>
+
+        <section class="control-section usage-section">
+          <div class="section-heading"><span>04</span><h2>Session usage</h2></div>
+          <div class="usage-grid">
+            <div><span>Prompt</span><strong id="prompt-tokens">0</strong></div>
+            <div><span>Completion</span><strong id="completion-tokens">0</strong></div>
+            <div><span>Total tokens</span><strong id="total-tokens">0</strong></div>
+            <div><span>Reference cost</span><strong id="estimated-cost">$0.0000</strong></div>
+          </div>
+          <div class="budget-label"><span>50,000-token budget</span><span id="budget-percent">0%</span></div>
+          <div class="progress-track" role="progressbar" aria-label="Session token budget" aria-valuemin="0" aria-valuemax="50000" aria-valuenow="0">
+            <span id="budget-progress"></span>
+          </div>
+          <p class="hint">Cost is an estimate at standard reference rates. Free-tier usage may cost $0.</p>
+        </section>
+
+        <div class="sidebar-actions">
+          <button class="button button-quiet" id="clear-chat" type="button"><span aria-hidden="true">↺</span> Clear chat</button>
+          <button class="button button-quiet" id="export-chat" type="button"><span aria-hidden="true">↓</span> Export .md</button>
+        </div>
+        <footer class="sidebar-footer">
+          <span class="status-dot"></span>
+          <span>Keys stay out of source control</span>
+        </footer>
+      </aside>
+
+      <main class="main-panel">
+        <header class="topbar">
+          <button class="icon-button menu-button" id="menu-toggle" type="button" aria-label="Open settings" aria-expanded="false">☰</button>
+          <div class="topbar-title">
+            <span class="live-indicator"></span>
+            <span id="provider-status">Offline-ready chat</span>
+          </div>
+          <a class="topbar-link" href="https://github.com/Sankar7567/llm_api" target="_blank" rel="noreferrer">Project repo <span aria-hidden="true">↗</span></a>
+        </header>
+
+        <section class="conversation" aria-label="Conversation">
+          <div class="welcome" id="welcome">
+            <div class="welcome-orbit" aria-hidden="true"><span>✳</span></div>
+            <p class="eyebrow">YOUR PRIVATE WORKSPACE</p>
+            <h2>What can we<br><em>think through?</em></h2>
+            <p class="welcome-copy">Choose a model, set the tone, and start a conversation. Offline demo mode works right away.</p>
+            <div class="suggestions">
+              <button type="button" class="suggestion" data-prompt="Explain how an LLM API request works, from prompt to response."><span>01</span><span>How does an LLM API request work?</span><b>↗</b></button>
+              <button type="button" class="suggestion" data-prompt="Help me plan a small Python project for learning API integration."><span>02</span><span>Plan a Python learning project</span><b>↗</b></button>
+              <button type="button" class="suggestion" data-prompt="What makes a good system instruction for a useful assistant?"><span>03</span><span>Write better system instructions</span><b>↗</b></button>
+            </div>
+          </div>
+          <div class="message-list" id="message-list" aria-live="polite"></div>
+          <div class="thinking-row hidden" id="thinking-row" aria-label="Assistant is thinking">
+            <span class="assistant-avatar">✳</span>
+            <div class="thinking-bubble"><i></i><i></i><i></i></div>
+            <span class="thinking-label">Thinking</span>
+          </div>
+        </section>
+
+        <div class="composer-wrap">
+          <div class="error-toast hidden" id="error-toast" role="alert"></div>
+          <form class="composer" id="chat-form">
+            <label class="sr-only" for="prompt">Message</label>
+            <textarea id="prompt" rows="1" placeholder="Ask a question or give the assistant a task…" maxlength="12000"></textarea>
+            <div class="composer-bottom">
+              <span class="composer-note"><kbd>Enter</kbd> to send <span>·</span> <kbd>Shift + Enter</kbd> for a new line</span>
+              <button class="send-button" id="send-button" type="submit" aria-label="Send message"><span>Send</span><b aria-hidden="true">↑</b></button>
+            </div>
+          </form>
+          <p class="disclaimer">AI responses can be inaccurate. Review important information before relying on it.</p>
+        </div>
+      </main>
+    </div>
+    <div class="mobile-overlay hidden" id="mobile-overlay"></div>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

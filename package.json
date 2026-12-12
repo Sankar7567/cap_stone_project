@@ -1,0 +1,13 @@
+{
+  "name": "ai-chat-studio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Netlify serverless AI chat app with a Python SDK and CLI",
+  "type": "module",
+  "scripts": {
+    "check:function": "node --check netlify/functions/chat.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
