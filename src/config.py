@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -25,8 +26,8 @@ MODEL_CATALOG: dict[str, dict[str, dict[str, Any]]] = {
             "label": "GPT-OSS 120B",
             "context_window": 131_072,
             "default_max_tokens": 512,
-            "input_usd_per_million": 0.15,
-            "output_usd_per_million": 0.60,
+            "input_usd_per_million": 0.33,
+            "output_usd_per_million": 0.71,
         },
     },
     "gemini": {
@@ -79,7 +80,12 @@ def get_model_info(provider: str, model: str) -> dict[str, Any]:
     """Return catalog metadata, falling back to neutral prices for unknown IDs."""
     info = MODEL_CATALOG.get(provider, {}).get(model)
     if info:
-        return dict(info)
+        result = dict(info)
+        # Google's published Gemini 3.7 Flash per-token rates change on 2027-01-01.
+        if provider == "gemini" and model == "gemini-3.7-flash" and datetime.now(timezone.utc).date() >= date(2027, 1, 1):
+            result["input_usd_per_million"] = 1.50
+            result["output_usd_per_million"] = 7.50
+        return result
     return {
         "label": model,
         "context_window": 32_000,

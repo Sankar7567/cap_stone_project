@@ -3,152 +3,141 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#10131b">
-    <meta name="description" content="A zero-build AI chat studio with Groq, Gemini, and offline demo mode.">
-    <title>AI Chat Studio</title>
-    <link rel="stylesheet" href="/styles.css">
+    <meta name="theme-color" content="#0b1110">
+    <meta name="description" content="Nexus GenAI Copilot — an AI engineering, study, document and career assistant with grounded retrieval and tools.">
+    <title>Nexus · GenAI Copilot</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/styles.css?v=2">
   </head>
   <body>
     <div class="app-shell">
-      <aside class="sidebar" id="settings-panel">
+      <aside class="sidebar" id="settings-panel" aria-label="Copilot controls">
         <div class="brand">
-          <div class="brand-mark" aria-hidden="true">✳</div>
-          <div>
-            <p class="eyebrow">MODULE 03</p>
-            <h1>AI Chat Studio</h1>
-          </div>
+          <div class="brand-mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3.5 19 12l8.5 3-8.5 3-3 8.5L13 18l-8.5-3L13 12z"/><circle cx="24.5" cy="7.5" r="2.5"/></svg></div>
+          <div><p class="eyebrow">GENAI CAPSTONE · 06</p><h1>Nexus <span>Copilot</span></h1></div>
+          <button class="icon-button close-sidebar" id="close-sidebar" type="button" aria-label="Close controls">×</button>
         </div>
 
         <section class="control-section">
-          <div class="section-heading"><span>01</span><h2>Model</h2></div>
+          <div class="section-heading"><span class="section-index">01</span><h2>Model runtime</h2><span class="section-rule"></span></div>
           <label for="provider">Provider</label>
-          <select id="provider">
-            <option value="groq">Groq API</option>
-            <option value="gemini">Google Gemini</option>
-            <option value="mock">Offline Demo</option>
-          </select>
-          <label for="model">Model</label>
-          <select id="model"></select>
+          <select id="provider"><option value="demo">Demo mode · zero key</option><option value="groq">Groq API</option><option value="gemini">Google Gemini</option></select>
+          <label for="model">Model</label><select id="model"></select>
           <label for="api-key">API key <span class="subtle">optional</span></label>
-          <input id="api-key" type="password" autocomplete="off" placeholder="Use a deployment key or paste yours">
-          <p class="hint">Your key stays in this browser tab and is sent only with your chat request.</p>
+          <input id="api-key" type="password" autocomplete="off" placeholder="Use deployment key or paste yours">
+          <p class="hint">A personal key stays in this browser session and is sent only with your request.</p>
+          <div class="provider-note"><span class="status-dot" id="provider-dot"></span><span id="provider-status">Grounded demo · no key required</span></div>
         </section>
 
-        <section class="control-section">
-          <div class="section-heading"><span>02</span><h2>Instructions</h2></div>
-          <label for="preset">Quick preset</label>
-          <select id="preset">
-            <option value="general">General Assistant</option>
-            <option value="python">Python &amp; Systems Tutor</option>
-            <option value="json">Strict JSON Analyst</option>
-            <option value="custom">Custom</option>
-          </select>
-          <label for="system-instruction">Custom instructions</label>
-          <textarea id="system-instruction" rows="5" maxlength="12000" spellcheck="true"></textarea>
-          <p class="hint">Updates apply to the next reply. Earlier messages stay in your history.</p>
+        <section class="control-section knowledge-section">
+          <div class="section-heading"><span class="section-index">02</span><h2>Knowledge base</h2><span class="section-rule"></span></div>
+          <div class="knowledge-summary"><span class="knowledge-icon">▤</span><span><strong id="doc-count">3</strong> documents <i>·</i> <strong id="chunk-count">3</strong> chunks</span><button id="clear-docs" class="text-button" type="button">Clear</button></div>
+          <label class="file-drop" for="document-upload"><span class="upload-icon">↑</span><span><strong>Drop a document or browse</strong><small>TXT, Markdown or JSON · 50 KB each</small></span><input id="document-upload" type="file" accept=".txt,.md,.markdown,.json,text/plain,text/markdown,application/json" multiple></label>
+          <label for="notes-input">Add notes</label>
+          <textarea id="notes-input" class="notes-input" rows="3" maxlength="12000" placeholder="Paste study notes, a resume, or project context…"></textarea>
+          <button class="button button-secondary add-notes" id="add-notes" type="button">＋ Index notes</button>
+          <div class="document-list" id="document-list" aria-live="polite"></div>
+          <p class="hint">Files and notes are kept in this browser. They are sent with a question for retrieval and not stored by this site.</p>
         </section>
 
-        <section class="control-section">
-          <div class="section-heading"><span>03</span><h2>Parameters</h2></div>
-          <div class="range-label">
-            <label for="temperature">Temperature</label>
-            <output id="temperature-value" for="temperature">0.4</output>
-          </div>
-          <input id="temperature" type="range" min="0" max="1.2" step="0.1" value="0.4">
-          <div class="range-label">
-            <label for="max-tokens">Max output tokens</label>
-            <output id="max-tokens-value" for="max-tokens">512</output>
-          </div>
-          <input id="max-tokens" type="range" min="128" max="2048" step="128" value="512">
-          <div class="range-label">
-            <label for="history-window">History window</label>
-            <output id="history-window-value" for="history-window">8 turns</output>
-          </div>
-          <input id="history-window" type="range" min="2" max="20" step="1" value="8">
-          <label class="toggle-row" for="structured-mode">
-            <span><strong>Structured JSON</strong><small>Validated response card</small></span>
-            <input id="structured-mode" type="checkbox">
-            <span class="switch" aria-hidden="true"></span>
-          </label>
+        <section class="control-section instructions-section">
+          <div class="section-heading"><span class="section-index">03</span><h2>Agent behavior</h2><span class="section-rule"></span></div>
+          <label for="custom-instructions">Custom instructions</label>
+          <textarea id="custom-instructions" rows="4" maxlength="5000" placeholder="Set the copilot's role, style or constraints…">You are Nexus, a practical AI engineering, study, document, and career copilot. Give clear, grounded answers and cite relevant sources.</textarea>
+          <label for="max-steps">Agent tool steps</label>
+          <select id="max-steps"><option value="3">Up to 3 tool steps</option><option value="5" selected>Up to 5 tool steps</option></select>
+          <label class="toggle-row" for="structured-mode"><span><strong>Structured answer card</strong><small>Key findings, sources and next action</small></span><input id="structured-mode" type="checkbox"><span class="switch" aria-hidden="true"></span></label>
         </section>
 
-        <section class="control-section usage-section">
-          <div class="section-heading"><span>04</span><h2>Session usage</h2></div>
-          <div class="usage-grid">
-            <div><span>Prompt</span><strong id="prompt-tokens">0</strong></div>
-            <div><span>Completion</span><strong id="completion-tokens">0</strong></div>
-            <div><span>Total tokens</span><strong id="total-tokens">0</strong></div>
+        <section class="control-section telemetry-section">
+          <div class="section-heading"><span class="section-index">04</span><h2>Session telemetry</h2><span class="section-rule"></span></div>
+          <div class="telemetry-grid">
+            <div class="telemetry-primary"><span>Total tokens</span><strong id="total-tokens">0</strong><small id="token-budget">of 50,000 session estimate</small></div>
+            <div><span>Latency</span><strong id="latency">— <small>ms</small></strong></div>
             <div><span>Reference cost</span><strong id="estimated-cost">$0.0000</strong></div>
           </div>
-          <div class="budget-label"><span>50,000-token budget</span><span id="budget-percent">0%</span></div>
-          <div class="progress-track" role="progressbar" aria-label="Session token budget" aria-valuemin="0" aria-valuemax="50000" aria-valuenow="0">
-            <span id="budget-progress"></span>
-          </div>
-          <p class="hint">Cost is an estimate at standard reference rates. Free-tier usage may cost $0.</p>
+          <div class="budget-track"><span id="budget-progress"></span></div>
         </section>
-
-        <div class="sidebar-actions">
-          <button class="button button-quiet" id="clear-chat" type="button"><span aria-hidden="true">↺</span> Clear chat</button>
-          <button class="button button-quiet" id="export-chat" type="button"><span aria-hidden="true">↓</span> Export .md</button>
-        </div>
-        <footer class="sidebar-footer">
-          <span class="status-dot"></span>
-          <span>Keys stay out of source control</span>
-        </footer>
+        <div class="sidebar-actions"><button class="button button-quiet" id="clear-chat" type="button">↺ &nbsp;New conversation</button><button class="button button-quiet" id="export-chat" type="button">↓ &nbsp;Export transcript</button></div>
+        <footer class="sidebar-footer"><span class="privacy-mark">⌁</span><span>Keys never enter source control</span><span class="footer-version">NEXUS / 1.0</span></footer>
       </aside>
 
       <main class="main-panel">
         <header class="topbar">
-          <button class="icon-button menu-button" id="menu-toggle" type="button" aria-label="Open settings" aria-expanded="false">☰</button>
-          <div class="topbar-title">
-            <span class="live-indicator"></span>
-            <span id="provider-status">Offline-ready chat</span>
-          </div>
-          <span class="topbar-context">YOUR AI WORKSPACE</span>
-          <a class="topbar-link" href="https://github.com/Sankar7567/llm_api" target="_blank" rel="noreferrer">Project repo <span aria-hidden="true">↗</span></a>
+          <button class="icon-button menu-button" id="menu-toggle" type="button" aria-label="Open controls" aria-expanded="false">☰</button>
+          <div class="topbar-mark" aria-hidden="true">N</div>
+          <div class="topbar-heading"><strong>Nexus workspace</strong><span>AI engineering · study · career</span></div>
+          <div class="topbar-spacer"></div>
+          <div class="runtime-chip"><span class="live-indicator"></span><span id="top-provider">Demo ready</span></div>
+          <button class="topbar-button architecture-button" id="architecture-open" type="button"><span aria-hidden="true">⌘</span> System architecture</button>
+          <button class="topbar-button trace-toggle" id="trace-toggle" type="button" aria-expanded="false" aria-controls="trace-panel"><span aria-hidden="true">≋</span><b>Agent trace</b></button>
+          <a class="icon-button repo-link" href="https://github.com/Sankar7567/cap_stone_project" target="_blank" rel="noreferrer" aria-label="Open project repository" title="Project repository">↗</a>
         </header>
 
-        <section class="conversation" aria-label="Conversation">
-          <div class="welcome" id="welcome">
-            <div class="welcome-orbit" aria-hidden="true"><span>✳</span></div>
-            <p class="hero-kicker"><span></span> A LITTLE CLARITY, ON DEMAND</p>
-            <h2>Good ideas start<br><em>with a question.</em></h2>
-            <p class="welcome-copy">A calm space to think out loud, explore an idea, or get unstuck. Your first conversation is ready whenever you are.</p>
-            <div class="welcome-proof" aria-label="Workspace features">
-              <span><b aria-hidden="true">✦</b> Live models</span>
-              <span><b aria-hidden="true">⌘</b> Structured replies</span>
-              <span><b aria-hidden="true">◉</b> Usage insights</span>
+        <div class="workspace">
+          <section class="chat-panel" aria-label="Copilot conversation">
+            <div class="conversation" id="conversation">
+              <div class="welcome" id="welcome">
+                <div class="hero-label"><span class="hero-pulse"></span> YOUR ENGINEERING SIDEKICK</div>
+                <div class="hero-title-row"><div><h2>Make the next<br><em>idea actionable.</em></h2><p class="welcome-copy">One workspace for the questions, documents, and code that move your work forward.</p></div><div class="hero-orbit" aria-hidden="true"><span class="orbit-ring ring-a"></span><span class="orbit-ring ring-b"></span><span class="orbit-core">N</span><i class="orbit-dot dot-a"></i><i class="orbit-dot dot-b"></i></div></div>
+                <div class="capability-row"><span><i class="capability-symbol symbol-rag">▤</i> grounded RAG</span><span><i class="capability-symbol symbol-tools">⌘</i> live tools</span><span><i class="capability-symbol symbol-agent">↗</i> ReAct agent</span><span><i class="capability-symbol symbol-model">✳</i> multi-model</span></div>
+                <div class="suggestion-heading"><span>QUICK TESTS</span><span>Explore the capstone <b>↓</b></span></div>
+                <div class="suggestions">
+                  <button type="button" class="suggestion" data-prompt="Inspect github.com/Sankar7567/ai-productivity-toolkit and summarize its engineering design"><span class="suggestion-icon github-icon">⌘</span><span><small>LIVE GITHUB</small><strong>Review a project repo</strong></span><b>↗</b></button>
+                  <button type="button" class="suggestion" data-prompt="Explain how RAG reduces unsupported answers using the indexed knowledge base"><span class="suggestion-icon rag-icon">▤</span><span><small>RETRIEVAL</small><strong>Explore grounded answers</strong></span><b>↗</b></button>
+                  <button type="button" class="suggestion" data-prompt="Analyze the time and space complexity and boundary bugs in this Python snippet: ```python\ndef binary_search(nums, target):\n    left, right = 0, len(nums) - 1\n    while left <= right:\n        mid = (left + right) // 2\n        if nums[mid] == target:\n            return mid\n        if nums[mid] < target:\n            left = mid\n        else:\n            right = mid - 1\n    return -1\n```"><span class="suggestion-icon code-icon">{ }</span><span><small>CODE ANALYSIS</small><strong>Find complexity &amp; bugs</strong></span><b>↗</b></button>
+                  <button type="button" class="suggestion" data-prompt="Audit these resume bullets for a Generative AI Intern role and suggest stronger action + technology + impact phrasing: Built a RAG chatbot with Python and LangChain. Improved document search for class project."><span class="suggestion-icon career-icon">✦</span><span><small>CAREER REVIEW</small><strong>Improve resume bullets</strong></span><b>↗</b></button>
+                </div>
+              </div>
+              <div class="message-list" id="message-list" aria-live="polite"></div>
+              <div class="thinking-row hidden" id="thinking-row" aria-label="Copilot is working">
+                <span class="assistant-avatar">N</span><div class="thinking-content"><strong>Agent at work</strong><div class="thinking-progress"><i></i><i></i><i></i><i></i><i></i></div><small id="thinking-label">Understanding your request…</small></div>
+              </div>
             </div>
-            <div class="suggestion-heading"><span>TRY A STARTER</span><span>Pick one to begin <b aria-hidden="true">↓</b></span></div>
-            <div class="suggestions">
-              <button type="button" class="suggestion" data-prompt="Explain how an LLM API request works, from prompt to response."><span>01</span><span>How does an LLM API request work?</span><b>↗</b></button>
-              <button type="button" class="suggestion" data-prompt="Help me plan a small Python project for learning API integration."><span>02</span><span>Plan a Python learning project</span><b>↗</b></button>
-              <button type="button" class="suggestion" data-prompt="What makes a good system instruction for a useful assistant?"><span>03</span><span>Write better system instructions</span><b>↗</b></button>
+            <div class="composer-wrap">
+              <div class="error-toast hidden" id="error-toast" role="alert"></div>
+              <form class="composer" id="chat-form"><label class="sr-only" for="prompt">Ask Nexus</label><textarea id="prompt" rows="1" maxlength="12000" placeholder="Ask a question, share a document, or give Nexus a task…"></textarea><div class="composer-bottom"><span class="composer-note"><span class="composer-shield">◈</span> Grounded by your context <i>·</i> <kbd>Enter</kbd> to send</span><button class="send-button" id="send-button" type="submit"><span>Run copilot</span><b aria-hidden="true">↑</b></button></div></form>
+              <p class="disclaimer">Review important decisions and verify generated code before use.</p>
             </div>
-          </div>
-          <div class="message-list" id="message-list" aria-live="polite"></div>
-          <div class="thinking-row hidden" id="thinking-row" aria-label="Assistant is thinking">
-            <span class="assistant-avatar">✳</span>
-            <div class="thinking-bubble"><i></i><i></i><i></i></div>
-            <span class="thinking-label">Thinking</span>
-          </div>
-        </section>
+          </section>
 
-        <div class="composer-wrap">
-          <div class="error-toast hidden" id="error-toast" role="alert"></div>
-          <form class="composer" id="chat-form">
-            <label class="sr-only" for="prompt">Message</label>
-            <textarea id="prompt" rows="1" placeholder="Ask a question or give the assistant a task…" maxlength="12000"></textarea>
-            <div class="composer-bottom">
-              <span class="composer-note"><kbd>Enter</kbd> to send <span>·</span> <kbd>Shift + Enter</kbd> for a new line</span>
-              <button class="send-button" id="send-button" type="submit" aria-label="Send message"><span>Send</span><b aria-hidden="true">↑</b></button>
-            </div>
-          </form>
-          <p class="disclaimer">AI responses can be inaccurate. Review important information before relying on it.</p>
+          <aside class="trace-panel" id="trace-panel" aria-label="Agent execution trace">
+            <div class="trace-header"><div><div class="trace-overline"><span class="trace-live"></span> OBSERVABILITY</div><h2>Agent trace</h2></div><button class="trace-clear" id="trace-clear" type="button" aria-label="Clear trace">↺</button></div>
+            <p class="trace-description">Follow the reasoning workflow from intent to grounded response.</p>
+            <div class="trace-current hidden" id="trace-current"><span class="trace-current-dot"></span><span id="trace-current-label">Preparing the agent…</span></div>
+            <ol class="trace-list" id="trace-list">
+              <li class="trace-empty"><span class="trace-empty-icon">⌁</span><strong>Ready when you are</strong><p>Run a prompt to see each agent stage, selected tool, and timing here.</p></li>
+            </ol>
+            <div class="trace-footer"><span class="trace-lock">◈</span><span>Trace output contains summaries, never hidden chain-of-thought.</span></div>
+          </aside>
         </div>
       </main>
     </div>
     <div class="mobile-overlay hidden" id="mobile-overlay"></div>
-    <script src="/app.js" defer></script>
+
+    <div class="modal-backdrop hidden" id="architecture-modal" role="dialog" aria-modal="true" aria-labelledby="architecture-title">
+      <section class="architecture-modal">
+        <header class="modal-header"><div><p class="eyebrow">INSIDE THE WORKSPACE</p><h2 id="architecture-title">System architecture</h2></div><button class="icon-button modal-close" id="architecture-close" type="button" aria-label="Close architecture">×</button></header>
+        <p class="modal-intro">A serverless, zero-build pipeline connects the browser experience to retrieval, tools, and model providers.</p>
+        <div class="architecture-canvas">
+          <svg class="architecture-svg" viewBox="0 0 900 470" role="img" aria-label="Interactive architecture diagram from user interface to Netlify function, then retrieval, tools, model providers, and a grounded response">
+            <defs><marker id="arrowhead" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto"><path d="M0 0 8 4 0 8z" fill="#81d6b1"/></marker><linearGradient id="nodeglow" x1="0" x2="1"><stop stop-color="#142522"/><stop offset="1" stop-color="#182d28"/></linearGradient></defs>
+            <path class="arch-edge" d="M220 120 H310"/><path class="arch-edge" d="M475 120 H560"/><path class="arch-edge" d="M390 165 V270"/><path class="arch-edge" d="M475 310 H560"/><path class="arch-edge" d="M645 270 V165"/><path class="arch-edge" d="M730 120 H800 V345 H730"/>
+            <g class="arch-node" tabindex="0" role="button" data-component="Browser workspace" data-detail="A dependency-free HTML, CSS and ES2022 interface. It stores documents in this browser session, submits requests, and renders answers, citations, telemetry and trace summaries."><rect x="50" y="75" width="170" height="90" rx="14"/><text x="74" y="111" class="arch-node-kicker">CLIENT</text><text x="74" y="139" class="arch-node-title">Browser UI</text></g>
+            <g class="arch-node arch-node-primary" tabindex="0" role="button" data-component="Netlify Function" data-detail="POST /api/copilot validates input, runs the five-stage orchestration flow, applies bounded retries, and returns a trace without exposing deployment credentials."><rect x="310" y="75" width="165" height="90" rx="14"/><text x="333" y="111" class="arch-node-kicker">ORCHESTRATION</text><text x="333" y="139" class="arch-node-title">Netlify Function</text></g>
+            <g class="arch-node" tabindex="0" role="button" data-component="RAG retrieval" data-detail="The document chunker creates overlapping passages. Character-trigram cosine similarity ranks built-in and session-uploaded knowledge and attaches source labels."><rect x="560" y="75" width="170" height="90" rx="14"/><text x="584" y="111" class="arch-node-kicker">GROUNDING</text><text x="584" y="139" class="arch-node-title">RAG retrieval</text></g>
+            <g class="arch-node" tabindex="0" role="button" data-component="Specialist tools" data-detail="The router can inspect a public GitHub repository, score resume keyword coverage and suggest bullet edits, or statically scan Python complexity and boundary risks."><rect x="310" y="270" width="165" height="90" rx="14"/><text x="333" y="306" class="arch-node-kicker">CAPABILITIES</text><text x="333" y="334" class="arch-node-title">Specialist tools</text></g>
+            <g class="arch-node" tabindex="0" role="button" data-component="LLM providers" data-detail="Groq and Gemini keys are read from Netlify environment variables, with an optional browser-session key override. Demo mode needs no credentials."><rect x="560" y="270" width="170" height="90" rx="14"/><text x="584" y="306" class="arch-node-kicker">SYNTHESIS</text><text x="584" y="334" class="arch-node-title">LLM / Demo</text></g>
+            <g class="arch-node arch-node-output" tabindex="0" role="button" data-component="Grounded response" data-detail="The browser receives the answer, structured insight card, citations, retrieved passages, usage estimates and an observable stage-by-stage trace."><rect x="730" y="345" width="150" height="78" rx="14"/><text x="750" y="377" class="arch-node-kicker">OUTPUT</text><text x="750" y="401" class="arch-node-title">Grounded reply</text></g>
+            <text class="arch-label" x="250" y="107">POST /api/copilot</text><text class="arch-label" x="490" y="107">query + documents</text><text class="arch-label" x="398" y="220">intent</text><text class="arch-label" x="487" y="297">evidence</text><text class="arch-label" x="734" y="228" transform="rotate(90 734 228)">citations + trace</text>
+          </svg>
+        </div>
+        <div class="arch-detail" id="architecture-detail"><span class="arch-detail-mark">✳</span><span><strong>Explore the flow</strong><small>Select a diagram block to inspect its role.</small></span></div>
+        <footer class="modal-footer"><span>Static frontend · serverless API · Python SDK</span><button class="button button-primary modal-done" id="architecture-done" type="button">Back to workspace <span>↗</span></button></footer>
+      </section>
+    </div>
+    <script src="/app.js?v=2" defer></script>
   </body>
 </html>

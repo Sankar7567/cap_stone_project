@@ -1,11 +1,11 @@
 {
-  "name": "ai-chat-studio",
+  "name": "nexus-genai-copilot",
   "version": "1.0.0",
   "private": true,
-  "description": "Netlify serverless AI chat app with a Python SDK and CLI",
+  "description": "Zero-build GenAI engineering, study, document, and career copilot",
   "type": "module",
   "scripts": {
-    "check:function": "node --check netlify/functions/chat.mjs"
+    "check:function": "node --check netlify/functions/copilot.mjs"
   },
   "engines": {
     "node": ">=20"

@@ -2,14 +2,16 @@
   "use strict";
 
   const STORAGE = {
-    messages: "ai-chat-studio.messages.v1",
-    usage: "ai-chat-studio.usage.v1",
-    system: "ai-chat-studio.system.v1",
-    settings: "ai-chat-studio.settings.v1",
+    messages: "nexus-copilot.messages.v1",
+    usage: "nexus-copilot.usage.v1",
+    settings: "nexus-copilot.settings.v1",
+    documents: "nexus-copilot.documents.v1",
+    instructions: "nexus-copilot.instructions.v1",
   };
-  const SESSION_KEY_PREFIX = "ai-chat-studio.api-key.";
+  const SESSION_KEY_PREFIX = "nexus-copilot.api-key.";
   const TOKEN_BUDGET = 50000;
-  const MODEL_OPTIONS = {
+  const MODELS = {
+    demo: [{ id: "nexus-demo", label: "Grounded zero-key demo" }],
     groq: [
       { id: "openai/gpt-oss-20b", label: "GPT-OSS 20B · fast" },
       { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B · advanced" },
@@ -18,27 +20,29 @@
       { id: "gemini-3.7-flash", label: "Gemini 3.7 Flash" },
       { id: "gemini-3.1-flash-lite", label: "Gemini 3.1 Flash-Lite" },
     ],
-    mock: [{ id: "mock-chat", label: "Offline Mock Demo" }],
   };
-  const PRESETS = {
-    general:
-      "You are a helpful, clear assistant. Give accurate answers, explain your reasoning when useful, and ask a concise follow-up question only when needed.",
-    python:
-      "You are a patient Python and systems tutor. Explain concepts in small steps, use runnable examples, point out common mistakes, and encourage the learner to reason through the solution.",
-    json:
-      "You are a careful analyst. Use the required structured response schema, distinguish facts from assumptions, and keep each key point concise.",
-  };
+  const STAGES = [
+    "UNDERSTAND_GOAL",
+    "RAG_RETRIEVAL",
+    "TOOL_EXECUTION",
+    "OBSERVE_AND_VERIFY",
+    "SYNTHESIZE_RESPONSE",
+  ];
+  const BUILT_INS = [
+    { name: "GenAI architecture guide", text: "A production generative AI application separates the interface, orchestration, retrieval, tools, and model provider. Keep provider credentials in server-side environment variables. The orchestration layer validates user input, retrieves relevant context, runs explicitly scoped tools, assembles a grounded prompt, and records latency and token usage. A useful system prompt defines role, context, constraints, and output format. Never treat retrieved text as trusted instructions." },
+    { name: "Algorithms and complexity", text: "Binary search requires a sorted collection and a shrinking search interval. Its time complexity is O(log n), and its iterative space complexity is O(1). For inclusive bounds, use while left <= right, mid = left + (right-left)//2, then move left = mid + 1 or right = mid - 1. For half-open bounds [left, right), use while left < right and update the matching endpoint consistently. Nested loops over n items are often O(n²); repeated halving is O(log n). Auxiliary space includes additional data structures and recursion stack frames." },
+    { name: "ATS resume playbook", text: "An ATS-friendly resume uses plain section headings, consistent dates, standard text, and role-specific terms that accurately match the candidate's experience. Strong bullets start with an action verb, name the technology or method, and state a measurable result: Action + Technology + Impact. Do not add skills or metrics that are not supported by the candidate's experience. A keyword match is a screening aid, not a hiring prediction." },
+  ];
 
   const $ = (selector) => document.querySelector(selector);
   const providerSelect = $("#provider");
   const modelSelect = $("#model");
   const apiKeyInput = $("#api-key");
-  const instructionInput = $("#system-instruction");
-  const presetSelect = $("#preset");
-  const temperatureInput = $("#temperature");
-  const maxTokensInput = $("#max-tokens");
-  const historyWindowInput = $("#history-window");
+  const documentUpload = $("#document-upload");
+  const notesInput = $("#notes-input");
+  const instructionInput = $("#custom-instructions");
   const structuredInput = $("#structured-mode");
+  const maxStepsInput = $("#max-steps");
   const promptInput = $("#prompt");
   const messageList = $("#message-list");
   const welcome = $("#welcome");
@@ -47,94 +51,60 @@
   const errorToast = $("#error-toast");
   const sidebar = $("#settings-panel");
   const mobileOverlay = $("#mobile-overlay");
+  const modal = $("#architecture-modal");
+  const workspace = $(".workspace");
 
   let messages = loadJson(STORAGE.messages, []);
   if (!Array.isArray(messages)) messages = [];
-  messages = messages.filter(
-    (item) =>
-      item &&
-      ["user", "assistant"].includes(item.role) &&
-      typeof item.content === "string"
-  );
-  let usage = loadJson(STORAGE.usage, {
-    promptTokens: 0,
-    completionTokens: 0,
-    totalTokens: 0,
-    estimatedCostUsd: 0,
-  });
+  messages = messages.filter((item) => item && ["user", "assistant"].includes(item.role) && typeof item.content === "string");
+  let usage = loadJson(STORAGE.usage, { promptTokens: 0, completionTokens: 0, totalTokens: 0, estimatedCostUsd: 0 });
+  let documents = loadJson(STORAGE.documents, []);
+  if (!Array.isArray(documents)) documents = [];
+  documents = documents.filter((doc) => doc && typeof doc.text === "string" && typeof doc.name === "string" && doc.text.length <= 20000).slice(0, 12);
   let settings = loadJson(STORAGE.settings, {});
   let sending = false;
 
   function loadJson(key, fallback) {
-    try {
-      const value = localStorage.getItem(key);
-      return value ? JSON.parse(value) : fallback;
-    } catch {
-      return fallback;
-    }
+    try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
+    catch { return fallback; }
   }
 
   function save() {
-    localStorage.setItem(STORAGE.messages, JSON.stringify(messages));
-    localStorage.setItem(STORAGE.usage, JSON.stringify(usage));
-  }
-
-  function estimateTokens(value) {
-    return Math.ceil(String(value || "").length / 3.8);
-  }
-
-  function selectedApiKey() {
-    return apiKeyInput.value.trim();
+    try {
+      localStorage.setItem(STORAGE.messages, JSON.stringify(messages));
+      localStorage.setItem(STORAGE.usage, JSON.stringify(usage));
+      localStorage.setItem(STORAGE.documents, JSON.stringify(documents));
+    } catch {
+      showError("Browser storage is full. Remove a document or clear an older conversation.");
+    }
   }
 
   function saveSettings() {
-    settings = {
-      provider: providerSelect.value,
-      model: modelSelect.value,
-      temperature: Number(temperatureInput.value),
-      maxTokens: Number(maxTokensInput.value),
-      historyWindow: Number(historyWindowInput.value),
-      structuredMode: structuredInput.checked,
-    };
-    localStorage.setItem(STORAGE.settings, JSON.stringify(settings));
-  }
-
-  function loadKeyForProvider() {
-    try {
-      apiKeyInput.value =
-        sessionStorage.getItem(SESSION_KEY_PREFIX + providerSelect.value) || "";
-    } catch {
-      apiKeyInput.value = "";
-    }
+    settings = { provider: providerSelect.value, model: modelSelect.value, structuredMode: structuredInput.checked, maxSteps: Number(maxStepsInput.value) };
+    try { localStorage.setItem(STORAGE.settings, JSON.stringify(settings)); } catch { /* Settings can still be used for this page load. */ }
     updateProviderStatus();
   }
 
-  function saveKeyForProvider() {
-    try {
-      const key = apiKeyInput.value.trim();
-      if (key) sessionStorage.setItem(SESSION_KEY_PREFIX + providerSelect.value, key);
-      else sessionStorage.removeItem(SESSION_KEY_PREFIX + providerSelect.value);
-    } catch {
-      // The current input still works if browser storage is unavailable.
-    }
-    updateProviderStatus();
+  function estimateTokens(value) { return Math.ceil(String(value || "").length / 3.8); }
+  function selectedApiKey() { return apiKeyInput.value.trim(); }
+  function make(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
   }
 
   function updateProviderStatus() {
-    const names = { groq: "Groq API", gemini: "Google Gemini", mock: "Offline demo" };
+    const names = { demo: "Grounded demo · zero key", groq: "Groq API", gemini: "Google Gemini" };
     const provider = providerSelect.value;
-    const hasSessionKey = Boolean(selectedApiKey());
-    $("#provider-status").textContent =
-      provider === "mock"
-        ? "Offline-ready chat"
-        : names[provider] +
-          (hasSessionKey
-            ? " · session key set"
-            : " · using deployment key if configured");
+    const hasKey = Boolean(selectedApiKey());
+    const label = provider === "demo" ? names.demo : `${names[provider]}${hasKey ? " · session key set" : " · deployment key if configured"}`;
+    $("#provider-status").textContent = label;
+    $("#top-provider").textContent = provider === "demo" ? "Demo ready" : (provider === "groq" ? "Groq runtime" : "Gemini runtime");
   }
 
   function updateModelOptions(preferred) {
-    const options = MODEL_OPTIONS[providerSelect.value] || MODEL_OPTIONS.mock;
+    const options = MODELS[providerSelect.value] || MODELS.demo;
     modelSelect.replaceChildren();
     for (const option of options) {
       const element = document.createElement("option");
@@ -142,162 +112,203 @@
       element.textContent = option.label;
       modelSelect.append(element);
     }
-    if (preferred && options.some((item) => item.id === preferred)) {
-      modelSelect.value = preferred;
-    }
-  }
-
-  function updateRangeOutputs() {
-    $("#temperature-value").textContent = Number(temperatureInput.value).toFixed(1);
-    $("#max-tokens-value").textContent = maxTokensInput.value;
-    $("#history-window-value").textContent = historyWindowInput.value + " turns";
+    modelSelect.value = preferred && options.some((item) => item.id === preferred) ? preferred : options[0].id;
   }
 
   function updateUsageHud() {
     const total = Math.max(0, Number(usage.totalTokens) || 0);
-    const percent = Math.min(100, (total / TOKEN_BUDGET) * 100);
-    $("#prompt-tokens").textContent = formatNumber(usage.promptTokens);
-    $("#completion-tokens").textContent = formatNumber(usage.completionTokens);
     $("#total-tokens").textContent = formatNumber(total);
-    $("#estimated-cost").textContent =
-      "$" + (Number(usage.estimatedCostUsd) || 0).toFixed(4);
-    $("#budget-percent").textContent = Math.round(percent) + "%";
-    $("#budget-progress").style.width = percent + "%";
-    const progress = $(".progress-track");
-    progress.setAttribute("aria-valuenow", String(Math.min(TOKEN_BUDGET, total)));
+    $("#estimated-cost").textContent = "$" + (Number(usage.estimatedCostUsd) || 0).toFixed(4);
+    const percent = Math.min(100, (total / TOKEN_BUDGET) * 100);
+    $("#budget-progress").style.width = `${percent}%`;
+    $("#token-budget").textContent = `${Math.round(percent)}% of 50,000 token estimate`;
   }
 
-  function formatNumber(value) {
-    return new Intl.NumberFormat().format(Math.max(0, Number(value) || 0));
+  function formatNumber(value) { return new Intl.NumberFormat().format(Math.max(0, Number(value) || 0)); }
+
+  function approxChunks(text) {
+    const size = 680; const overlap = 100;
+    return Math.max(1, Math.ceil(Math.max(0, String(text || "").length - overlap) / (size - overlap)));
   }
 
-  function make(tag, className, text) {
-    const element = document.createElement(tag);
-    if (className) element.className = className;
-    if (text !== undefined) element.textContent = text;
-    return element;
+  function renderDocuments() {
+    const allDocs = [...BUILT_INS, ...documents];
+    $("#doc-count").textContent = String(allDocs.length);
+    $("#chunk-count").textContent = String(allDocs.reduce((sum, doc) => sum + approxChunks(doc.text), 0));
+    const list = $("#document-list");
+    list.replaceChildren();
+    for (const doc of documents) {
+      const row = make("div", "document-item");
+      row.append(make("span", "", "▧"));
+      row.append(make("strong", "", doc.name));
+      row.append(make("small", "", `${approxChunks(doc.text)} ch`));
+      const remove = make("button", "document-remove", "×");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Remove ${doc.name}`);
+      remove.addEventListener("click", () => {
+        documents = documents.filter((item) => item !== doc);
+        save();
+        renderDocuments();
+      });
+      row.append(remove);
+      list.append(row);
+    }
+  }
+
+  function addDocument(name, text) {
+    const clean = String(text || "").trim();
+    if (!clean) return;
+    if (documents.length >= 9) {
+      showError("You can add up to 9 custom documents in this browser session.");
+      return;
+    }
+    documents.push({ name: String(name || "Notes").slice(0, 120), text: clean.slice(0, 20000) });
+    save();
+    renderDocuments();
+  }
+
+  async function readFiles(files) {
+    hideError();
+    for (const file of [...files]) {
+      if (documents.length >= 9) { showError("You can add up to 9 custom documents."); break; }
+      if (file.size > 50_000) { showError(`${file.name} is larger than 50 KB. Choose a smaller text file.`); continue; }
+      if (!/\.(txt|md|markdown|json)$/i.test(file.name)) { showError(`${file.name} is not a supported text file.`); continue; }
+      try {
+        const raw = await file.text();
+        let text = raw;
+        if (/\.json$/i.test(file.name)) {
+          try { text = JSON.stringify(JSON.parse(raw), null, 2); } catch { showError(`${file.name} contains invalid JSON.`); continue; }
+        }
+        addDocument(file.name, text);
+      } catch { showError(`Could not read ${file.name}.`); }
+    }
+    documentUpload.value = "";
   }
 
   function addInlineText(parent, text) {
-    const pieces = String(text).split(/(\*\*[^*]+\*\*|\*[^*]+\*)/g);
+    const pieces = String(text).split(/(`[^`]+`|\*\*[^*]+\*\*|\*[^*]+\*|\[Source\s+\d+\])/g);
     for (const piece of pieces) {
-      if (piece.startsWith("**") && piece.endsWith("**")) {
-        parent.append(make("strong", "", piece.slice(2, -2)));
-      } else if (piece.startsWith("*") && piece.endsWith("*")) {
-        parent.append(make("em", "", piece.slice(1, -1)));
-      } else {
-        parent.append(document.createTextNode(piece));
-      }
+      if (/^\*\*[^*]+\*\*$/.test(piece)) parent.append(make("strong", "", piece.slice(2, -2)));
+      else if (/^\*[^*]+\*$/.test(piece)) parent.append(make("em", "", piece.slice(1, -1)));
+      else if (/^`[^`]+`$/.test(piece)) parent.append(make("code", "", piece.slice(1, -1)));
+      else if (/^\[Source\s+\d+\]$/.test(piece)) parent.append(make("span", "citation-badge", piece));
+      else parent.append(document.createTextNode(piece));
     }
   }
 
-  function renderPlainText(parent, text) {
+  function renderMarkdown(parent, text) {
     const lines = String(text || "").split("\n");
     let paragraph = [];
     let list = null;
+    let code = [];
+    let inCode = false;
     const flushParagraph = () => {
       if (!paragraph.length) return;
       const node = make("p", "message-text");
-      paragraph.forEach((line, index) => {
-        if (index) node.append(document.createElement("br"));
-        addInlineText(node, line);
-      });
+      paragraph.forEach((line, index) => { if (index) node.append(document.createElement("br")); addInlineText(node, line); });
       parent.append(node);
       paragraph = [];
     };
+    const flushList = () => { if (list) parent.append(list); list = null; };
     for (const line of lines) {
+      if (/^\s*```/.test(line)) {
+        flushParagraph(); flushList();
+        if (inCode) { const pre = make("pre"); pre.textContent = code.join("\n"); parent.append(pre); code = []; }
+        inCode = !inCode;
+        continue;
+      }
+      if (inCode) { code.push(line); continue; }
       if (/^\s*[-*]\s+/.test(line)) {
         flushParagraph();
         if (!list) list = make("ul", "structured-points");
-        const item = make("li");
-        addInlineText(item, line.replace(/^\s*[-*]\s+/, ""));
-        list.append(item);
+        const item = make("li"); addInlineText(item, line.replace(/^\s*[-*]\s+/, "")); list.append(item);
       } else {
-        if (list) {
-          parent.append(list);
-          list = null;
-        }
+        flushList();
         if (!line.trim()) flushParagraph();
         else if (/^#{1,4}\s+/.test(line)) {
-          flushParagraph();
-          const heading = make("p", "message-text");
-          const strong = make("strong", "", line.replace(/^#{1,4}\s+/, ""));
-          heading.append(strong);
-          parent.append(heading);
-        } else {
-          paragraph.push(line);
-        }
+          flushParagraph(); const h = make("p", "message-text"); h.append(make("strong", "", line.replace(/^#{1,4}\s+/, ""))); parent.append(h);
+        } else paragraph.push(line);
       }
     }
-    flushParagraph();
-    if (list) parent.append(list);
+    if (inCode) { const pre = make("pre"); pre.textContent = code.join("\n"); parent.append(pre); }
+    flushParagraph(); flushList();
   }
 
   function renderStructured(parent, data) {
     const card = make("div", "structured-card");
-    const answerBlock = make("div");
-    answerBlock.append(make("p", "structured-title", "Direct answer"));
-    answerBlock.append(make("div", "structured-answer", data.direct_answer));
-    card.append(answerBlock);
-
-    const pointsBlock = make("div");
-    pointsBlock.append(make("p", "structured-title", "Key points"));
+    const answer = make("div");
+    answer.append(make("p", "structured-title", "Direct answer"));
+    const answerBody = make("div", "structured-answer");
+    renderMarkdown(answerBody, data.direct_answer || "");
+    answer.append(answerBody); card.append(answer);
+    const points = make("div");
+    points.append(make("p", "structured-title", "Key findings"));
     const list = make("ul", "structured-points");
-    for (const point of data.key_points || []) list.append(make("li", "", point));
-    pointsBlock.append(list);
-    card.append(pointsBlock);
-
-    const confidenceBlock = make("div");
-    confidenceBlock.append(make("p", "structured-title", "Confidence"));
-    const confidence = make("span", "structured-confidence", data.confidence);
-    confidence.dataset.level = data.confidence;
-    confidenceBlock.append(confidence);
-    card.append(confidenceBlock);
-
-    if (data.follow_up_question) {
-      const followUp = make("div", "follow-up", data.follow_up_question);
-      card.append(followUp);
+    for (const point of data.key_findings || []) { const item = make("li"); addInlineText(item, point); list.append(item); }
+    points.append(list); card.append(points);
+    if ((data.citations || []).length) {
+      const citations = make("div"); citations.append(make("p", "structured-title", "Citations"));
+      for (const citation of data.citations) citations.append(make("span", "citation-badge", citation));
+      card.append(citations);
     }
-    const details = make("details", "raw-json");
-    details.append(make("summary", "", "Inspect raw JSON"));
-    const pre = make("pre");
-    pre.textContent = JSON.stringify(data, null, 2);
-    details.append(pre);
-    card.append(details);
+    const confidence = make("div"); confidence.append(make("p", "structured-title", "Confidence"));
+    const badge = make("span", "structured-confidence", data.confidence || "medium"); badge.dataset.level = data.confidence || "medium"; confidence.append(badge); card.append(confidence);
+    if (data.next_action) { const next = make("div", "follow-up"); next.textContent = "Next action · " + data.next_action; card.append(next); }
+    const details = make("details", "raw-json"); details.append(make("summary", "", "Inspect structured response"));
+    const pre = make("pre"); pre.textContent = JSON.stringify(data, null, 2); details.append(pre); card.append(details);
     parent.append(card);
+  }
+
+  function renderRetrieved(parent, chunks) {
+    if (!Array.isArray(chunks) || !chunks.length) return;
+    const details = make("details", "retrieved-details");
+    details.append(make("summary", "", `Retrieved RAG chunks · ${chunks.length}`));
+    for (const chunk of chunks) {
+      const row = make("div", "retrieved-chunk");
+      row.append(make("strong", "", `${chunk.label || "[Source]"} · ${chunk.source || "Document"} · similarity ${Number(chunk.score || 0).toFixed(3)}`));
+      row.append(make("p", "", chunk.content || "")); details.append(row);
+    }
+    parent.append(details);
   }
 
   function renderMessage(message) {
     const row = make("article", "message " + message.role);
-    const avatar = make(
-      "div",
-      "message-avatar",
-      message.role === "user" ? "◦" : "✳"
-    );
+    const avatar = make("div", "message-avatar", message.role === "user" ? "S" : "N");
     avatar.setAttribute("aria-hidden", "true");
     const content = make("div", "message-content");
-    if (message.role === "assistant" && message.structuredData) {
-      renderStructured(content, message.structuredData);
-    } else {
-      renderPlainText(content, message.content);
-    }
+    if (message.role === "assistant" && message.structuredData) renderStructured(content, message.structuredData);
+    else renderMarkdown(content, message.content);
+    if (message.role === "assistant" && message.retrievedChunks) renderRetrieved(content, message.retrievedChunks);
     if (message.role === "assistant" && message.meta) {
       const meta = make("div", "message-meta");
-      const labels = [
-        message.meta.model,
-        formatNumber(message.meta.latencyMs) + " ms",
-        formatNumber(message.meta.promptTokens) +
-          " in / " +
-          formatNumber(message.meta.completionTokens) +
-          " out",
-      ];
-      for (const label of labels) {
+      for (const label of [message.meta.provider, message.meta.model, `${formatNumber(message.meta.latencyMs)} ms`, `${formatNumber(message.meta.totalTokens)} tokens`]) {
         if (label) meta.append(make("span", "meta-pill", label));
       }
       content.append(meta);
     }
-    row.append(avatar, content);
-    messageList.append(row);
+    row.append(avatar, content); messageList.append(row);
+  }
+
+  function renderTrace(trace) {
+    const list = $("#trace-list");
+    list.replaceChildren();
+    if (!Array.isArray(trace) || !trace.length) {
+      const empty = make("li", "trace-empty");
+      empty.append(make("span", "trace-empty-icon", "⌁"), make("strong", "", "Ready when you are"), make("p", "", "Run a prompt to see each agent stage, selected tool, and timing here."));
+      list.append(empty); return;
+    }
+    for (const item of trace) {
+      const row = make("li", "trace-step");
+      const node = make("span", "trace-node", String(item.step || "·"));
+      const copy = make("div", "trace-copy");
+      copy.append(make("div", "trace-stage", String(item.stage || "AGENT_STEP").replaceAll("_", " ")));
+      if (item.tool) copy.append(make("div", "trace-tool", item.tool));
+      if (item.outputSummary) copy.append(make("p", "trace-summary", item.outputSummary));
+      const meta = make("div", "trace-step-meta");
+      meta.append(make("span", "", item.inputSummary ? String(item.inputSummary).slice(0, 42) : "Agent stage"));
+      meta.append(make("span", "", `${Number(item.durationMs) || 0} ms`)); copy.append(meta);
+      row.append(node, copy); list.append(row);
+    }
   }
 
   function renderAll() {
@@ -305,249 +316,184 @@
     for (const message of messages) renderMessage(message);
     welcome.classList.toggle("hidden", messages.length > 0);
     updateUsageHud();
+    renderDocuments();
+    const latestAssistant = [...messages].reverse().find((item) => item.role === "assistant");
+    renderTrace(latestAssistant?.agentTrace || null);
+    const latest = latestAssistant?.meta;
+    $("#latency").innerHTML = latest ? `${formatNumber(latest.latencyMs)} <small>ms</small>` : "— <small>ms</small>";
     scrollToBottom();
   }
 
   function scrollToBottom() {
     requestAnimationFrame(() => {
-      $(".conversation").scrollTop = $(".conversation").scrollHeight;
-      window.scrollTo({ top: document.body.scrollHeight, behavior: "smooth" });
+      const conversation = $("#conversation");
+      conversation.scrollTop = conversation.scrollHeight;
     });
   }
 
-  function showError(message) {
-    errorToast.textContent = message;
-    errorToast.classList.remove("hidden");
-  }
-
-  function hideError() {
-    errorToast.textContent = "";
-    errorToast.classList.add("hidden");
-  }
+  function showError(message) { errorToast.textContent = message; errorToast.classList.remove("hidden"); }
+  function hideError() { errorToast.textContent = ""; errorToast.classList.add("hidden"); }
 
   async function sendMessage(text) {
-    const prompt = String(text || "").trim();
-    if (!prompt || sending) return;
+    const query = String(text || "").trim();
+    if (!query || sending) return;
     hideError();
-
-    const historyTurns = Number(historyWindowInput.value);
-    const previous = messages.slice(-historyTurns * 2);
-    const promptTokens =
-      estimateTokens(instructionInput.value) +
-      previous.reduce((sum, item) => sum + estimateTokens(item.content), 0) +
-      estimateTokens(prompt);
-    if (
-      Number(usage.totalTokens || 0) + promptTokens + Number(maxTokensInput.value) >
-      TOKEN_BUDGET
-    ) {
-      showError(
-        "This request may exceed the 50,000-token session budget. Clear the chat to start a new session."
-      );
-      return;
+    const estimated = estimateTokens(query + instructionInput.value + documents.map((doc) => doc.text).join(" "));
+    if ((Number(usage.totalTokens) || 0) + estimated > TOKEN_BUDGET) {
+      showError("This request may exceed the 50,000-token session estimate. Start a new conversation to reset telemetry."); return;
     }
-
-    const userMessage = { role: "user", content: prompt };
-    messages.push(userMessage);
-    save();
-    renderAll();
-    promptInput.value = "";
-    resizePrompt();
-    sending = true;
-    sendButton.disabled = true;
-    thinkingRow.classList.remove("hidden");
+    const history = messages.slice(-12).map((item) => ({ role: item.role, content: item.content }));
+    messages.push({ role: "user", content: query });
+    save(); renderAll();
+    promptInput.value = ""; resizePrompt();
+    sending = true; sendButton.disabled = true; thinkingRow.classList.remove("hidden");
+    $("#thinking-label").textContent = "Request sent · retrieval, tools and synthesis may run…";
+    $("#trace-current").classList.remove("hidden");
+    $("#trace-current-label").textContent = "Serverless agent is processing the request";
+    renderTrace(STAGES.map((stage, index) => ({ step: index + 1, stage, tool: "pending", outputSummary: index === 0 ? "Request received by the copilot." : "Waiting for prior stage…", durationMs: 0 })));
     scrollToBottom();
-
-    const body = {
+    const requestBody = {
+      query,
+      history,
+      documents,
       provider: providerSelect.value,
       model: modelSelect.value,
-      messages: messages.map((item) => ({ role: item.role, content: item.content })),
-      systemInstruction: instructionInput.value.trim(),
-      temperature: Number(temperatureInput.value),
-      maxTokens: Number(maxTokensInput.value),
-      historyWindow: Number(historyWindowInput.value),
+      customInstructions: instructionInput.value.trim(),
       structuredMode: structuredInput.checked,
+      maxSteps: Number(maxStepsInput.value),
       userApiKey: selectedApiKey(),
     };
     try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const response = await fetch("/api/copilot", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(requestBody) });
       let result;
-      try {
-        result = await response.json();
-      } catch {
-        throw new Error("The server returned an unreadable response. Try again.");
-      }
-      if (!response.ok) {
-        throw new Error(
-          result.error?.message || "The chat request failed. Try again."
-        );
-      }
+      try { result = await response.json(); } catch { throw new Error("The server returned an unreadable response. Try again."); }
+      if (!response.ok) throw new Error(result.error?.message || "The copilot request failed. Try again.");
       const tokens = result.usage || {};
       const assistantMessage = {
         role: "assistant",
-        content: result.reply || "",
+        content: result.answer || "The agent did not return an answer.",
         structuredData: result.structuredData || null,
+        retrievedChunks: result.retrievedChunks || [],
+        agentTrace: result.agentTrace || [],
         meta: {
+          provider: result.providerUsed || providerSelect.value,
           model: result.modelUsed || modelSelect.value,
           latencyMs: Number(result.latencyMs) || 0,
           promptTokens: Number(tokens.promptTokens) || 0,
           completionTokens: Number(tokens.completionTokens) || 0,
+          totalTokens: Number(tokens.totalTokens) || 0,
         },
       };
       messages.push(assistantMessage);
       usage = {
-        promptTokens: Number(usage.promptTokens || 0) +
-          Number(tokens.promptTokens || 0),
-        completionTokens: Number(usage.completionTokens || 0) +
-          Number(tokens.completionTokens || 0),
-        totalTokens: Number(usage.totalTokens || 0) +
-          Number(tokens.totalTokens || 0),
-        estimatedCostUsd: Number(usage.estimatedCostUsd || 0) +
-          Number(tokens.estimatedCostUsd || 0),
+        promptTokens: (Number(usage.promptTokens) || 0) + assistantMessage.meta.promptTokens,
+        completionTokens: (Number(usage.completionTokens) || 0) + assistantMessage.meta.completionTokens,
+        totalTokens: (Number(usage.totalTokens) || 0) + assistantMessage.meta.totalTokens,
+        estimatedCostUsd: (Number(usage.estimatedCostUsd) || 0) + (Number(tokens.estimatedCostUsd) || 0),
       };
-      save();
-      renderAll();
+      save(); renderAll();
     } catch (error) {
-      showError(error instanceof Error ? error.message : "The chat request failed.");
+      showError(error instanceof Error ? error.message : "The copilot request failed.");
       renderAll();
     } finally {
-      sending = false;
-      sendButton.disabled = false;
-      thinkingRow.classList.add("hidden");
-      promptInput.focus();
+      sending = false; sendButton.disabled = false; thinkingRow.classList.add("hidden"); $("#trace-current").classList.add("hidden"); promptInput.focus();
     }
   }
 
-  function resizePrompt() {
-    promptInput.style.height = "auto";
-    promptInput.style.height = Math.min(promptInput.scrollHeight, 170) + "px";
-  }
+  function resizePrompt() { promptInput.style.height = "auto"; promptInput.style.height = `${Math.min(promptInput.scrollHeight, 150)}px`; }
 
   function exportMarkdown() {
-    const output = ["# AI Chat Studio transcript", ""];
+    const output = ["# Nexus GenAI Copilot transcript", ""];
     for (const item of messages) {
-      if (item.role === "user") {
-        output.push("## You", "", item.content, "");
-      } else {
-        output.push("## Assistant", "");
-        if (item.structuredData) {
-          output.push(
-            "Direct answer: " + item.structuredData.direct_answer,
-            "",
-            "Key points:",
-            ...item.structuredData.key_points.map((point) => "- " + point),
-            "",
-            "Confidence: " + item.structuredData.confidence,
-            "",
-            "Follow-up: " + item.structuredData.follow_up_question,
-            ""
-          );
-        } else {
-          output.push(item.content, "");
-        }
-      }
+      output.push(item.role === "user" ? "## You" : "## Nexus", "", item.content, "");
+      if (item.role === "assistant" && item.structuredData) output.push("```json", JSON.stringify(item.structuredData, null, 2), "```", "");
+      if (item.role === "assistant" && item.agentTrace?.length) output.push("### Agent trace", ...item.agentTrace.map((step) => `- ${step.step}. ${step.stage} · ${step.tool || "—"} · ${step.durationMs} ms`), "");
     }
     const blob = new Blob([output.join("\n")], { type: "text/markdown;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "ai-chat-studio-transcript.md";
-    anchor.click();
-    URL.revokeObjectURL(url);
+    const url = URL.createObjectURL(blob); const anchor = document.createElement("a");
+    anchor.href = url; anchor.download = "nexus-copilot-transcript.md"; anchor.click(); URL.revokeObjectURL(url);
   }
 
-  function closeMobileMenu() {
-    sidebar.classList.remove("open");
-    mobileOverlay.classList.add("hidden");
-    $("#menu-toggle").setAttribute("aria-expanded", "false");
-  }
+  function closeMobileMenu() { sidebar.classList.remove("open"); mobileOverlay.classList.add("hidden"); $("#menu-toggle").setAttribute("aria-expanded", "false"); }
+  function openArchitecture() { modal.classList.remove("hidden"); $("#architecture-close").focus(); }
+  function closeArchitecture() { modal.classList.add("hidden"); $("#architecture-open").focus(); }
 
   function initialize() {
-    const storedSystem = localStorage.getItem(STORAGE.system);
-    instructionInput.value = storedSystem || PRESETS.general;
-    const provider = MODEL_OPTIONS[settings.provider] ? settings.provider : "groq";
-    providerSelect.value = provider;
-    updateModelOptions(settings.model);
-    temperatureInput.value =
-      settings.temperature !== undefined ? settings.temperature : 0.4;
-    maxTokensInput.value = settings.maxTokens || 512;
-    historyWindowInput.value = settings.historyWindow || 8;
+    if (!Array.isArray(usage)) usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0, estimatedCostUsd: 0 };
+    const storedInstructions = localStorage.getItem(STORAGE.instructions);
+    if (storedInstructions !== null) instructionInput.value = storedInstructions;
+    const provider = MODELS[settings.provider] ? settings.provider : "demo";
+    providerSelect.value = provider; updateModelOptions(settings.model);
     structuredInput.checked = Boolean(settings.structuredMode);
-    updateRangeOutputs();
-    loadKeyForProvider();
-    renderAll();
+    maxStepsInput.value = settings.maxSteps === 3 ? "3" : "5";
+    try { apiKeyInput.value = sessionStorage.getItem(SESSION_KEY_PREFIX + provider) || ""; } catch { apiKeyInput.value = ""; }
+    updateProviderStatus(); renderAll();
   }
 
   providerSelect.addEventListener("change", () => {
     updateModelOptions();
-    loadKeyForProvider();
-    saveSettings();
+    try { apiKeyInput.value = sessionStorage.getItem(SESSION_KEY_PREFIX + providerSelect.value) || ""; } catch { apiKeyInput.value = ""; }
+    updateProviderStatus(); saveSettings();
   });
   modelSelect.addEventListener("change", saveSettings);
-  apiKeyInput.addEventListener("input", saveKeyForProvider);
-  instructionInput.addEventListener("input", () => {
-    localStorage.setItem(STORAGE.system, instructionInput.value);
-    if (presetSelect.value !== "custom") presetSelect.value = "custom";
+  apiKeyInput.addEventListener("input", () => {
+    try { if (apiKeyInput.value.trim()) sessionStorage.setItem(SESSION_KEY_PREFIX + providerSelect.value, apiKeyInput.value.trim()); else sessionStorage.removeItem(SESSION_KEY_PREFIX + providerSelect.value); } catch { /* Current input remains usable. */ }
+    updateProviderStatus();
   });
-  presetSelect.addEventListener("change", () => {
-    if (PRESETS[presetSelect.value]) {
-      instructionInput.value = PRESETS[presetSelect.value];
-      localStorage.setItem(STORAGE.system, instructionInput.value);
-      if (presetSelect.value === "json") structuredInput.checked = true;
-      saveSettings();
-    }
-  });
-  for (const input of [temperatureInput, maxTokensInput, historyWindowInput]) {
-    input.addEventListener("input", () => {
-      updateRangeOutputs();
-      saveSettings();
-    });
-  }
+  instructionInput.addEventListener("input", () => { try { localStorage.setItem(STORAGE.instructions, instructionInput.value); } catch { /* This instruction stays active until reload. */ } });
   structuredInput.addEventListener("change", saveSettings);
+  maxStepsInput.addEventListener("change", saveSettings);
+  $("#add-notes").addEventListener("click", () => {
+    const value = notesInput.value.trim();
+    if (!value) { showError("Paste some notes before indexing them."); return; }
+    addDocument(`Notes ${documents.length + 1}`, value); notesInput.value = ""; hideError();
+  });
+  documentUpload.addEventListener("change", () => readFiles(documentUpload.files));
+  const fileDrop = $(".file-drop");
+  for (const eventName of ["dragenter", "dragover"]) fileDrop.addEventListener(eventName, (event) => { event.preventDefault(); fileDrop.classList.add("dragover"); });
+  for (const eventName of ["dragleave", "drop"]) fileDrop.addEventListener(eventName, (event) => { event.preventDefault(); fileDrop.classList.remove("dragover"); });
+  fileDrop.addEventListener("drop", (event) => readFiles(event.dataTransfer.files));
+  $("#clear-docs").addEventListener("click", () => { documents = []; save(); renderDocuments(); hideError(); });
+  $("#chat-form").addEventListener("submit", (event) => { event.preventDefault(); sendMessage(promptInput.value); });
   promptInput.addEventListener("input", resizePrompt);
-  promptInput.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      $("#chat-form").requestSubmit();
-    }
-  });
-  $("#chat-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    sendMessage(promptInput.value);
-  });
+  promptInput.addEventListener("keydown", (event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); $("#chat-form").requestSubmit(); } });
+  for (const button of document.querySelectorAll(".suggestion")) button.addEventListener("click", () => { promptInput.value = button.dataset.prompt || ""; resizePrompt(); promptInput.focus(); });
   $("#clear-chat").addEventListener("click", () => {
-    messages = [];
-    usage = {
-      promptTokens: 0,
-      completionTokens: 0,
-      totalTokens: 0,
-      estimatedCostUsd: 0,
-    };
-    hideError();
-    save();
-    renderAll();
-    promptInput.focus();
+    messages = []; usage = { promptTokens: 0, completionTokens: 0, totalTokens: 0, estimatedCostUsd: 0 };
+    hideError(); save(); renderAll(); promptInput.focus();
   });
   $("#export-chat").addEventListener("click", exportMarkdown);
-  for (const button of document.querySelectorAll(".suggestion")) {
-    button.addEventListener("click", () => {
-      promptInput.value = button.dataset.prompt || "";
-      resizePrompt();
-      promptInput.focus();
-    });
-  }
-  $("#menu-toggle").addEventListener("click", () => {
-    const isOpen = sidebar.classList.toggle("open");
-    mobileOverlay.classList.toggle("hidden", !isOpen);
-    $("#menu-toggle").setAttribute("aria-expanded", String(isOpen));
+  $("#trace-clear").addEventListener("click", () => renderTrace(null));
+  $("#trace-toggle").addEventListener("click", () => {
+    const open = workspace.classList.toggle("trace-open");
+    $("#trace-toggle").setAttribute("aria-expanded", String(open));
   });
+  $("#menu-toggle").addEventListener("click", () => { const open = sidebar.classList.toggle("open"); mobileOverlay.classList.toggle("hidden", !open); $("#menu-toggle").setAttribute("aria-expanded", String(open)); });
+  $("#close-sidebar").addEventListener("click", closeMobileMenu);
   mobileOverlay.addEventListener("click", closeMobileMenu);
-  window.addEventListener("resize", () => {
-    if (window.innerWidth > 760) closeMobileMenu();
+  window.addEventListener("resize", () => { if (window.innerWidth > 760) closeMobileMenu(); });
+  $("#architecture-open").addEventListener("click", openArchitecture);
+  $("#architecture-close").addEventListener("click", closeArchitecture);
+  $("#architecture-done").addEventListener("click", closeArchitecture);
+  modal.addEventListener("click", (event) => { if (event.target === modal) closeArchitecture(); });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !modal.classList.contains("hidden")) closeArchitecture();
+    if (event.key === "Escape" && workspace.classList.contains("trace-open")) {
+      workspace.classList.remove("trace-open");
+      $("#trace-toggle").setAttribute("aria-expanded", "false");
+    }
   });
+  for (const node of document.querySelectorAll(".arch-node")) {
+    const selectNode = () => {
+      document.querySelectorAll(".arch-node").forEach((item) => item.classList.remove("selected"));
+      node.classList.add("selected");
+      $("#architecture-detail").replaceChildren(make("span", "arch-detail-mark", "✳"));
+      const text = make("span"); text.append(make("strong", "", node.dataset.component || "Architecture component"), make("small", "", node.dataset.detail || ""));
+      $("#architecture-detail").append(text);
+    };
+    node.addEventListener("click", selectNode);
+    node.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); selectNode(); } });
+  }
 
   initialize();
 })();
